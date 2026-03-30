@@ -1,0 +1,80 @@
+From be91ea4b5f089372c11f8a9b4d56ab4debef7d41 Mon Sep 17 00:00:00 2001
+From: jiabin <jiabin@google.com>
+Date: Wed, 2 Jun 2021 18:31:13 +0000
+Subject: [PATCH 1/2] No need to update devices when they are the same as
+ original ones.
+
+The audio framework will call create_audio_patch to update the new
+input/output devices. When the new devices are the same as the original
+ones, there is no need to update.
+
+Bug: 188843084
+Test: play audio via USB
+Change-Id: I4bf2a51a0e88797f2d78513962e18009c59f46c3
+---
+ modules/usbaudio/audio_hal.c | 42 ++++++++++++++++++++++++++++++++++++
+ 1 file changed, 42 insertions(+)
+
+diff --git a/modules/usbaudio/audio_hal.c b/modules/usbaudio/audio_hal.c
+index 39c0fb5c..8067ff90 100644
+--- a/modules/usbaudio/audio_hal.c
++++ b/modules/usbaudio/audio_hal.c
+@@ -460,6 +460,41 @@ static unsigned int populate_sample_rates_from_profile(const alsa_device_profile
+     return num_sample_rates;
+ }
+ 
++static bool are_all_devices_found(unsigned int num_devices_to_find,
++                                  const int cards_to_find[],
++                                  const int devices_to_find[],
++                                  unsigned int num_devices,
++                                  const int cards[],
++                                  const int devices[]) {
++    for (unsigned int i = 0; i < num_devices_to_find; ++i) {
++        unsigned int j = 0;
++        for (; j < num_devices; ++j) {
++            if (cards_to_find[i] == cards[j] && devices_to_find[i] == devices[j]) {
++                break;
++            }
++        }
++        if (j >= num_devices) {
++            return false;
++        }
++    }
++    return true;
++}
++
++static bool are_devices_the_same(unsigned int left_num_devices,
++                                 const int left_cards[],
++                                 const int left_devices[],
++                                 unsigned int right_num_devices,
++                                 const int right_cards[],
++                                 const int right_devices[]) {
++    if (left_num_devices != right_num_devices) {
++        return false;
++    }
++    return are_all_devices_found(left_num_devices, left_cards, left_devices,
++                                 right_num_devices, right_cards, right_devices) &&
++           are_all_devices_found(right_num_devices, right_cards, right_devices,
++                                 left_num_devices, left_cards, left_devices);
++}
++
+ /*
+  * HAl Functions
+  */
+@@ -1648,6 +1683,13 @@ static int adev_create_audio_patch(struct audio_hw_device *dev,
+         saved_devices[num_saved_devices++] = device_info->profile.device;
+     }
+ 
++    if (are_devices_the_same(
++                num_configs, cards, devices, num_saved_devices, saved_cards, saved_devices)) {
++        // The new devices are the same as original ones. No need to update.
++        stream_unlock(lock);
++        return 0;
++    }
++
+     device_lock(adev);
+     stream_standby_l(alsa_devices, out == NULL ? &in->standby : &out->standby);
+     device_unlock(adev);
+-- 
+2.48.1
+
