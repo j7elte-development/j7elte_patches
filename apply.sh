@@ -24,6 +24,7 @@ git am --signoff < ~/s5neolte_patches/frameworks_base/0001-Revert-SystemUI-Use-A
 git am --signoff < ~/s5neolte_patches/frameworks_base/0002-Location.java-Adding-1024-weeks-for-chips-with-GPSRo.patch
 git am --signoff < ~/s5neolte_patches/frameworks_base/0003-Camera-Restore-camera-HALv1-support-2-2.patch
 git am --signoff < ~/s5neolte_patches/frameworks_base/0004-CameraServiceProxy-Loosen-UID-check-conditionally.patch
+git am --signoff < ~/s5neolte_patches/frameworks_base/0005-Revert-BACKPORT-Introduce-InputMethodSubtypeSafeList.patch
 cd ../../hardware/libhardware
 echo "Applying patches to hardware/libhardware"
 git am --signoff < ~/s5neolte_patches/hardware_libhardware/0001-No-need-to-update-devices-when-they-are-the-same-as-.patch

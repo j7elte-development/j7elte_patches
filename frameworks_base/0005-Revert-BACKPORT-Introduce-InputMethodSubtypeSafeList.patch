@@ -1,0 +1,801 @@
+From f6b26e57caf0f9339fc682e25fe43c0ba35df47a Mon Sep 17 00:00:00 2001
+From: Evelyn Torres <lostentrepreneur439@yahoo.com>
+Date: Sun, 5 Apr 2026 04:41:58 -0230
+Subject: [PATCH] Revert "[BACKPORT] Introduce InputMethodSubtypeSafeList"
+
+This reverts commit 78235688608591f7f15c82f6cd7a711c0a6fe6e0.
+
+reason: breaks build on s5neolte
+---
+ .../view/inputmethod/InputMethodManager.java  |  10 +-
+ .../inputmethod/AbstractSafeList.java         | 127 -----------------
+ .../inputmethod/InputMethodInfoSafeList.java  | 105 +++++++++++---
+ .../InputMethodSubtypeSafeList.aidl           |  19 ---
+ .../InputMethodSubtypeSafeList.java           |  87 ------------
+ .../internal/view/IInputMethodManager.aidl    |   3 +-
+ .../inputmethod/AbstractSafeListTest.java     |  98 --------------
+ .../InputMethodSubtypeSafeListTest.java       | 128 ------------------
+ .../InputMethodManagerService.java            |  15 +-
+ .../MultiClientInputMethodManagerService.java |   6 +-
+ 10 files changed, 103 insertions(+), 495 deletions(-)
+ delete mode 100644 core/java/com/android/internal/inputmethod/AbstractSafeList.java
+ delete mode 100644 core/java/com/android/internal/inputmethod/InputMethodSubtypeSafeList.aidl
+ delete mode 100644 core/java/com/android/internal/inputmethod/InputMethodSubtypeSafeList.java
+ delete mode 100644 core/tests/coretests/src/com/android/internal/inputmethod/AbstractSafeListTest.java
+ delete mode 100644 core/tests/coretests/src/com/android/internal/inputmethod/InputMethodSubtypeSafeListTest.java
+
+diff --git a/core/java/android/view/inputmethod/InputMethodManager.java b/core/java/android/view/inputmethod/InputMethodManager.java
+index cfd6b8dc9b81..822054d85e07 100644
+--- a/core/java/android/view/inputmethod/InputMethodManager.java
++++ b/core/java/android/view/inputmethod/InputMethodManager.java
+@@ -90,7 +90,6 @@ import android.view.autofill.AutofillManager;
+ import com.android.internal.annotations.GuardedBy;
+ import com.android.internal.inputmethod.InputMethodDebug;
+ import com.android.internal.inputmethod.InputMethodInfoSafeList;
+-import com.android.internal.inputmethod.InputMethodSubtypeSafeList;
+ import com.android.internal.inputmethod.InputMethodPrivilegedOperationsRegistry;
+ import com.android.internal.inputmethod.SoftInputShowHideReason;
+ import com.android.internal.inputmethod.StartInputFlags;
+@@ -1306,9 +1305,9 @@ public final class InputMethodManager {
+     public List<InputMethodSubtype> getEnabledInputMethodSubtypeList(InputMethodInfo imi,
+             boolean allowsImplicitlySelectedSubtypes) {
+         try {
+-            return InputMethodSubtypeSafeList.extractFrom(
+-                    mService.getEnabledInputMethodSubtypeList(
+-                        imi == null ? null : imi.getId(), allowsImplicitlySelectedSubtypes));
++            return mService.getEnabledInputMethodSubtypeList(
++                    imi == null ? null : imi.getId(),
++                    allowsImplicitlySelectedSubtypes);
+         } catch (RemoteException e) {
+             throw e.rethrowFromSystemServer();
+         }
+@@ -2896,8 +2895,7 @@ public final class InputMethodManager {
+         }
+         final List<InputMethodSubtype> enabledSubtypes;
+         try {
+-            enabledSubtypes = InputMethodSubtypeSafeList.extractFrom(
+-                                mService.getEnabledInputMethodSubtypeList(imeId, true));
++            enabledSubtypes = mService.getEnabledInputMethodSubtypeList(imeId, true);
+         } catch (RemoteException e) {
+             return false;
+         }
+diff --git a/core/java/com/android/internal/inputmethod/AbstractSafeList.java b/core/java/com/android/internal/inputmethod/AbstractSafeList.java
+deleted file mode 100644
+index 697b153afecf..000000000000
+--- a/core/java/com/android/internal/inputmethod/AbstractSafeList.java
++++ /dev/null
+@@ -1,127 +0,0 @@
+-/*
+- * Copyright 2025 The Android Open Source Project
+- *
+- * Licensed under the Apache License, Version 2.0 (the "License");
+- * you may not use this file except in compliance with the License.
+- * You may obtain a copy of the License at
+- *
+- *      http://www.apache.org/licenses/LICENSE-2.0
+- *
+- * Unless required by applicable law or agreed to in writing, software
+- * distributed under the License is distributed on an "AS IS" BASIS,
+- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+- * See the License for the specific language governing permissions and
+- * limitations under the License.
+- */
+-
+-package com.android.internal.inputmethod;
+-
+-import android.annotation.NonNull;
+-import android.annotation.Nullable;
+-import android.os.Parcel;
+-import android.os.Parcelable;
+-
+-import com.android.internal.annotations.VisibleForTesting;
+-
+-import java.util.ArrayList;
+-import java.util.List;
+-
+-/**
+- * An abstract base class for creating a {@link Parcelable} container that can hold an arbitrary
+- * number of {@link Parcelable} objects without worrying about
+- * {@link android.os.TransactionTooLargeException}.
+- *
+- * @see Parcel#readBlob()
+- * @see Parcel#writeBlob(byte[])
+- *
+- * @param <T> The type of the {@link Parcelable} objects.
+- */
+-public abstract class AbstractSafeList<T extends Parcelable> implements Parcelable {
+-    @Nullable
+-    private byte[] mBuffer;
+-
+-    protected AbstractSafeList(@Nullable List<T> list) {
+-        if (list != null && !list.isEmpty()) {
+-            mBuffer = marshall(list);
+-        }
+-    }
+-
+-    protected AbstractSafeList(@Nullable byte[] buffer) {
+-        mBuffer = buffer;
+-    }
+-
+-    /**
+-     * Extracts the list of {@link Parcelable} objects from a {@link AbstractSafeList}, and
+-     * clears the internal buffer of the list.
+-     *
+-     * @param from The {@link AbstractSafeList} to extract from.
+-     * @param creator The {@link Parcelable.Creator} for the {@link Parcelable} objects.
+-     * @param <T> The type of the {@link Parcelable} objects.
+-     * @return The list of {@link Parcelable} objects.
+-     */
+-    @NonNull
+-    protected static <T extends Parcelable> List<T> extractFrom(
+-            @Nullable AbstractSafeList<T> from, @NonNull Parcelable.Creator<T> creator) {
+-        if (from == null) {
+-            return new ArrayList<>();
+-        }
+-        final byte[] buf = from.mBuffer;
+-        from.mBuffer = null;
+-        if (buf != null) {
+-            final List<T> list = unmarshall(buf, creator);
+-            if (list != null) {
+-                return list;
+-            }
+-        }
+-        return new ArrayList<>();
+-    }
+-
+-    @Override
+-    public int describeContents() {
+-        // As long as the parcelled classes return 0, we can also return 0 here.
+-        return 0;
+-    }
+-
+-    @Override
+-    public void writeToParcel(@NonNull Parcel dest, int flags) {
+-        dest.writeBlob(mBuffer);
+-    }
+-
+-    /**
+-     * Marshalls a list of {@link Parcelable} objects into a byte array.
+-     */
+-    @Nullable
+-    @VisibleForTesting
+-    public static <T extends Parcelable> byte[] marshall(@NonNull List<T> list) {
+-        Parcel parcel = null;
+-        try {
+-            parcel = Parcel.obtain();
+-            parcel.writeTypedList(list);
+-            return parcel.marshall();
+-        } finally {
+-            if (parcel != null) {
+-                parcel.recycle();
+-            }
+-        }
+-    }
+-
+-    /**
+-     * Unmarshalls a byte array into a list of {@link Parcelable} objects.
+-     */
+-    @Nullable
+-    @VisibleForTesting
+-    public static <T extends Parcelable> List<T> unmarshall(
+-            @NonNull byte[] data, @NonNull Parcelable.Creator<T> creator) {
+-        Parcel parcel = null;
+-        try {
+-            parcel = Parcel.obtain();
+-            parcel.unmarshall(data, 0, data.length);
+-            parcel.setDataPosition(0);
+-            return parcel.createTypedArrayList(creator);
+-        } finally {
+-            if (parcel != null) {
+-                parcel.recycle();
+-            }
+-        }
+-    }
+-}
+diff --git a/core/java/com/android/internal/inputmethod/InputMethodInfoSafeList.java b/core/java/com/android/internal/inputmethod/InputMethodInfoSafeList.java
+index a2ea5b08f13f..9e720fb6ccee 100644
+--- a/core/java/com/android/internal/inputmethod/InputMethodInfoSafeList.java
++++ b/core/java/com/android/internal/inputmethod/InputMethodInfoSafeList.java
+@@ -19,24 +19,24 @@ package com.android.internal.inputmethod;
+ import android.annotation.NonNull;
+ import android.annotation.Nullable;
+ import android.os.Parcel;
++import android.os.Parcelable;
+ import android.view.inputmethod.InputMethodInfo;
+ 
++import java.util.ArrayList;
++import java.util.Arrays;
+ import java.util.List;
+ 
+ /**
+- * A {@link android.os.Parcelable} container that can hold an arbitrary number of
+- * {@link InputMethodInfo} without worrying about
+- * {@link android.os.TransactionTooLargeException} when passing across process boundary.
++ * A {@link Parcelable} container that can holds an arbitrary number of {@link InputMethodInfo}
++ * without worrying about {@link android.os.TransactionTooLargeException} when passing across
++ * process boundary.
++ *
++ * @see Parcel#readBlob()
++ * @see Parcel#writeBlob(byte[])
+  */
+-public final class InputMethodInfoSafeList extends AbstractSafeList<InputMethodInfo> {
+-
+-    private InputMethodInfoSafeList(@Nullable byte[] buffer) {
+-        super(buffer);
+-    }
+-
+-    private InputMethodInfoSafeList(@Nullable List<InputMethodInfo> list) {
+-        super(list);
+-    }
++public final class InputMethodInfoSafeList implements Parcelable {
++    @Nullable
++    private byte[] mBuffer;
+ 
+     /**
+      * Instantiates a list of {@link InputMethodInfo} from the given {@link InputMethodInfoSafeList}
+@@ -53,20 +53,81 @@ public final class InputMethodInfoSafeList extends AbstractSafeList<InputMethodI
+      */
+     @NonNull
+     public static List<InputMethodInfo> extractFrom(@Nullable InputMethodInfoSafeList from) {
+-        return AbstractSafeList.extractFrom(from, InputMethodInfo.CREATOR);
++        final byte[] buf = from.mBuffer;
++        from.mBuffer = null;
++        if (buf != null) {
++            final InputMethodInfo[] array = unmarshall(buf);
++            if (array != null) {
++                return new ArrayList<>(Arrays.asList(array));
++            }
++        }
++        return new ArrayList<>();
++    }
++
++    @NonNull
++    private static InputMethodInfo[] toArray(@Nullable List<InputMethodInfo> original) {
++        if (original == null) {
++            return new InputMethodInfo[0];
++        }
++        return original.toArray(new InputMethodInfo[0]);
++    }
++
++    @Nullable
++    private static byte[] marshall(@NonNull InputMethodInfo[] array) {
++        Parcel parcel = null;
++        try {
++            parcel = Parcel.obtain();
++            parcel.writeTypedArray(array, 0);
++            return parcel.marshall();
++        } finally {
++            if (parcel != null) {
++                parcel.recycle();
++            }
++        }
++    }
++
++    @Nullable
++    private static InputMethodInfo[] unmarshall(byte[] data) {
++        Parcel parcel = null;
++        try {
++            parcel = Parcel.obtain();
++            parcel.unmarshall(data, 0, data.length);
++            parcel.setDataPosition(0);
++            return parcel.createTypedArray(InputMethodInfo.CREATOR);
++        } finally {
++            if (parcel != null) {
++                parcel.recycle();
++            }
++        }
++    }
++
++    private InputMethodInfoSafeList(@Nullable byte[] blob) {
++        mBuffer = blob;
+     }
+ 
+     /**
+      * Instantiates {@link InputMethodInfoSafeList} from the given list of {@link InputMethodInfo}.
+      *
+      * @param list list of {@link InputMethodInfo} from which {@link InputMethodInfoSafeList} will
+-     *             be created. Giving {@code null} will result in an empty
+-     *             {@link InputMethodInfoSafeList}.
++     *             be created
+      * @return {@link InputMethodInfoSafeList} that stores the given list of {@link InputMethodInfo}
+      */
+     @NonNull
+     public static InputMethodInfoSafeList create(@Nullable List<InputMethodInfo> list) {
+-        return new InputMethodInfoSafeList(list);
++        if (list == null || list.isEmpty()) {
++            return empty();
++        }
++        return new InputMethodInfoSafeList(marshall(toArray(list)));
++    }
++
++    /**
++     * Creates an empty {@link InputMethodInfoSafeList}.
++     *
++     * @return {@link InputMethodInfoSafeList} that is empty
++     */
++    @NonNull
++    public static InputMethodInfoSafeList empty() {
++        return new InputMethodInfoSafeList(null);
+     }
+ 
+     public static final Creator<InputMethodInfoSafeList> CREATOR = new Creator<>() {
+@@ -80,4 +141,16 @@ public final class InputMethodInfoSafeList extends AbstractSafeList<InputMethodI
+             return new InputMethodInfoSafeList[size];
+         }
+     };
++
++    @Override
++    public int describeContents() {
++        // As long as InputMethodInfo#describeContents() is guaranteed to return 0, we can always
++        // return 0 here.
++        return 0;
++    }
++
++    @Override
++    public void writeToParcel(Parcel dest, int flags) {
++        dest.writeBlob(mBuffer);
++    }
+ }
+diff --git a/core/java/com/android/internal/inputmethod/InputMethodSubtypeSafeList.aidl b/core/java/com/android/internal/inputmethod/InputMethodSubtypeSafeList.aidl
+deleted file mode 100644
+index 11000632eba5..000000000000
+--- a/core/java/com/android/internal/inputmethod/InputMethodSubtypeSafeList.aidl
++++ /dev/null
+@@ -1,19 +0,0 @@
+-/*
+- * Copyright 2025 The Android Open Source Project
+- *
+- * Licensed under the Apache License, Version 2.0 (the "License");
+- * you may not use this file except in compliance with the License.
+- * You may obtain a copy of the License at
+- *
+- *      http://www.apache.org/licenses/LICENSE-2.0
+- *
+- * Unless required by applicable law or agreed to in writing, software
+- * distributed under the License is distributed on an "AS IS" BASIS,
+- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+- * See the License for the specific language governing permissions and
+- * limitations under the License.
+- */
+-
+-package com.android.internal.inputmethod;
+-
+-parcelable InputMethodSubtypeSafeList;
+diff --git a/core/java/com/android/internal/inputmethod/InputMethodSubtypeSafeList.java b/core/java/com/android/internal/inputmethod/InputMethodSubtypeSafeList.java
+deleted file mode 100644
+index cd95088f5cf0..000000000000
+--- a/core/java/com/android/internal/inputmethod/InputMethodSubtypeSafeList.java
++++ /dev/null
+@@ -1,87 +0,0 @@
+-/*
+- * Copyright 2025 The Android Open Source Project
+- *
+- * Licensed under the Apache License, Version 2.0 (the "License");
+- * you may not use this file except in compliance with the License.
+- * You may obtain a copy of the License at
+- *
+- *      http://www.apache.org/licenses/LICENSE-2.0
+- *
+- * Unless required by applicable law or agreed to in writing, software
+- * distributed under the License is distributed on an "AS IS" BASIS,
+- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+- * See the License for the specific language governing permissions and
+- * limitations under the License.
+- */
+-
+-package com.android.internal.inputmethod;
+-
+-import android.annotation.NonNull;
+-import android.annotation.Nullable;
+-import android.os.Parcel;
+-import android.view.inputmethod.InputMethodSubtype;
+-
+-import java.util.List;
+-
+-/**
+- * A {@link android.os.Parcelable} container that can hold an arbitrary number of
+- * {@link InputMethodSubtype} without worrying about
+- * {@link android.os.TransactionTooLargeException} when passing across process boundary.
+- */
+-public final class InputMethodSubtypeSafeList extends AbstractSafeList<InputMethodSubtype> {
+-
+-    private InputMethodSubtypeSafeList(@Nullable byte[] buffer) {
+-        super(buffer);
+-    }
+-
+-    private InputMethodSubtypeSafeList(@Nullable List<InputMethodSubtype> list) {
+-        super(list);
+-    }
+-
+-    /**
+-     * Instantiates a list of {@link InputMethodSubtype} from the given
+-     * {@link InputMethodSubtypeSafeList} then clears the internal buffer of
+-     * {@link InputMethodSubtypeSafeList}.
+-     *
+-     * <p>Note that each {@link InputMethodSubtype} item is guaranteed to be a copy of the original
+-     * {@link InputMethodSubtype} object.</p>
+-     *
+-     * <p>Any subsequent call will return an empty list.</p>
+-     *
+-     * @param from {@link InputMethodSubtypeSafeList} from which the list of
+-     *             {@link InputMethodSubtype} will be extracted
+-     * @return list of {@link InputMethodSubtype} stored in the given
+-     *         {@link InputMethodSubtypeSafeList}
+-     */
+-    @NonNull
+-    public static List<InputMethodSubtype> extractFrom(@Nullable InputMethodSubtypeSafeList from) {
+-        return AbstractSafeList.extractFrom(from, InputMethodSubtype.CREATOR);
+-    }
+-
+-    /**
+-     * Instantiates {@link InputMethodSubtypeSafeList} from the given list of
+-     * {@link InputMethodSubtype}.
+-     *
+-     * @param list list of {@link InputMethodSubtype} from which
+-     *             {@link InputMethodSubtypeSafeList} will be created. Giving {@code null} will
+-     *             result in an empty {@link InputMethodSubtypeSafeList}.
+-     * @return {@link InputMethodSubtypeSafeList} that stores the given list of
+-     *         {@link InputMethodSubtype}
+-     */
+-    @NonNull
+-    public static InputMethodSubtypeSafeList create(@Nullable List<InputMethodSubtype> list) {
+-        return new InputMethodSubtypeSafeList(list);
+-    }
+-
+-    public static final Creator<InputMethodSubtypeSafeList> CREATOR = new Creator<>() {
+-        @Override
+-        public InputMethodSubtypeSafeList createFromParcel(Parcel in) {
+-            return new InputMethodSubtypeSafeList(in.readBlob());
+-        }
+-
+-        @Override
+-        public InputMethodSubtypeSafeList[] newArray(int size) {
+-            return new InputMethodSubtypeSafeList[size];
+-        }
+-    };
+-}
+diff --git a/core/java/com/android/internal/view/IInputMethodManager.aidl b/core/java/com/android/internal/view/IInputMethodManager.aidl
+index ff00a95ab984..73119b78cc2a 100644
+--- a/core/java/com/android/internal/view/IInputMethodManager.aidl
++++ b/core/java/com/android/internal/view/IInputMethodManager.aidl
+@@ -22,7 +22,6 @@ import android.view.inputmethod.InputMethodSubtype;
+ import android.view.inputmethod.EditorInfo;
+ 
+ import com.android.internal.inputmethod.InputMethodInfoSafeList;
+-import com.android.internal.inputmethod.InputMethodSubtypeSafeList;
+ import com.android.internal.view.InputBindResult;
+ import com.android.internal.view.IInputContext;
+ import com.android.internal.view.IInputMethodClient;
+@@ -37,7 +36,7 @@ interface IInputMethodManager {
+ 
+     InputMethodInfoSafeList getInputMethodList(int userId);
+     InputMethodInfoSafeList getEnabledInputMethodList(int userId);
+-    InputMethodSubtypeSafeList getEnabledInputMethodSubtypeList(in String imiId,
++    List<InputMethodSubtype> getEnabledInputMethodSubtypeList(in String imiId,
+             boolean allowsImplicitlySelectedSubtypes);
+     InputMethodSubtype getLastInputMethodSubtype();
+ 
+diff --git a/core/tests/coretests/src/com/android/internal/inputmethod/AbstractSafeListTest.java b/core/tests/coretests/src/com/android/internal/inputmethod/AbstractSafeListTest.java
+deleted file mode 100644
+index 0f72f095dbe3..000000000000
+--- a/core/tests/coretests/src/com/android/internal/inputmethod/AbstractSafeListTest.java
++++ /dev/null
+@@ -1,98 +0,0 @@
+-/*
+- * Copyright 2025 The Android Open Source Project
+- *
+- * Licensed under the Apache License, Version 2.0 (the "License");
+- * you may not use this file except in compliance with the License.
+- * You may obtain a copy of the License at
+- *
+- *      http://www.apache.org/licenses/LICENSE-2.0
+- *
+- * Unless required by applicable law or agreed to in writing, software
+- * distributed under the License is distributed on an "AS IS" BASIS,
+- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+- * See the License for the specific language governing permissions and
+- * limitations under the License.
+- */
+-
+-package com.android.internal.inputmethod;
+-
+-import static org.junit.Assert.assertEquals;
+-import static org.junit.Assert.assertNotNull;
+-
+-import android.os.Parcel;
+-import android.os.Parcelable;
+-import android.platform.test.annotations.Presubmit;
+-
+-import androidx.test.ext.junit.runners.AndroidJUnit4;
+-import androidx.test.filters.SmallTest;
+-
+-import org.junit.Test;
+-import org.junit.runner.RunWith;
+-
+-import java.util.List;
+-
+-@SmallTest
+-@Presubmit
+-@RunWith(AndroidJUnit4.class)
+-public class AbstractSafeListTest {
+-
+-    private static class TestParcelable implements Parcelable {
+-        final int mData;
+-
+-        TestParcelable(int data) {
+-            mData = data;
+-        }
+-
+-        TestParcelable(Parcel parcel) {
+-            mData = parcel.readInt();
+-        }
+-
+-        @Override
+-        public void writeToParcel(Parcel parcel, int flags) {
+-            parcel.writeInt(mData);
+-        }
+-
+-        @Override
+-        public int describeContents() {
+-            return 0;
+-        }
+-
+-        @SuppressWarnings("EffectivelyPrivate") // Parcelable must have CREATOR.
+-        public static final Creator<TestParcelable> CREATOR = new Creator<TestParcelable>() {
+-            @Override
+-            public TestParcelable createFromParcel(Parcel parcel) {
+-                return new TestParcelable(parcel);
+-            }
+-
+-            @Override
+-            public TestParcelable[] newArray(int size) {
+-                return new TestParcelable[size];
+-            }
+-        };
+-    }
+-
+-    @Test
+-    public void testMarshallThenUnmarshall() {
+-        List<TestParcelable> originalArray = List.of(new TestParcelable(1), new TestParcelable(2));
+-        byte[] marshalled = AbstractSafeList.marshall(originalArray);
+-        assertNotNull(marshalled);
+-        List<TestParcelable> unmarshalled =
+-                AbstractSafeList.unmarshall(marshalled, TestParcelable.CREATOR);
+-        assertNotNull(unmarshalled);
+-        assertEquals(originalArray.size(), unmarshalled.size());
+-        for (int i = 0; i < originalArray.size(); i++) {
+-            assertEquals(originalArray.get(i).mData, unmarshalled.get(i).mData);
+-        }
+-    }
+-
+-    @Test
+-    public void testMarshallEmptyArray() {
+-        List<TestParcelable> originalArray = List.of();
+-        byte[] marshalled = AbstractSafeList.marshall(originalArray);
+-        assertNotNull(marshalled);
+-        List<TestParcelable> unmarshalled =
+-                AbstractSafeList.unmarshall(marshalled, TestParcelable.CREATOR);
+-        assertNotNull(unmarshalled);
+-        assertEquals(0, unmarshalled.size());
+-    }
+-}
+diff --git a/core/tests/coretests/src/com/android/internal/inputmethod/InputMethodSubtypeSafeListTest.java b/core/tests/coretests/src/com/android/internal/inputmethod/InputMethodSubtypeSafeListTest.java
+deleted file mode 100644
+index 089ffb80d7a9..000000000000
+--- a/core/tests/coretests/src/com/android/internal/inputmethod/InputMethodSubtypeSafeListTest.java
++++ /dev/null
+@@ -1,128 +0,0 @@
+-/*
+- * Copyright 2025 The Android Open Source Project
+- *
+- * Licensed under the Apache License, Version 2.0 (the "License");
+- * you may not use this file except in compliance with the License.
+- * You may obtain a copy of the License at
+- *
+- *      http://www.apache.org/licenses/LICENSE-2.0
+- *
+- * Unless required by applicable law or agreed to in writing, software
+- * distributed under the License is distributed on an "AS IS" BASIS,
+- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+- * See the License for the specific language governing permissions and
+- * limitations under the License.
+- */
+-
+-package com.android.internal.inputmethod;
+-
+-import static org.junit.Assert.assertEquals;
+-import static org.junit.Assert.assertNotNull;
+-import static org.junit.Assert.assertNotSame;
+-import static org.junit.Assert.assertTrue;
+-
+-import android.os.Parcel;
+-import android.platform.test.annotations.Presubmit;
+-import android.view.inputmethod.InputMethodSubtype;
+-
+-import androidx.test.ext.junit.runners.AndroidJUnit4;
+-import androidx.test.filters.SmallTest;
+-
+-import org.junit.Test;
+-import org.junit.runner.RunWith;
+-
+-import java.util.ArrayList;
+-import java.util.Collections;
+-import java.util.List;
+-import java.util.function.Function;
+-
+-@SmallTest
+-@Presubmit
+-@RunWith(AndroidJUnit4.class)
+-public class InputMethodSubtypeSafeListTest {
+-
+-    private static InputMethodSubtype createFakeInputMethodSubtype(String locale, String mode) {
+-        return new InputMethodSubtype.InputMethodSubtypeBuilder()
+-                .setSubtypeLocale(locale)
+-                .setSubtypeMode(mode)
+-                .build();
+-    }
+-
+-    private static List<InputMethodSubtype> createTestInputMethodSubtypeList() {
+-        List<InputMethodSubtype> list = new ArrayList<>();
+-        list.add(createFakeInputMethodSubtype("en_US", "keyboard"));
+-        list.add(createFakeInputMethodSubtype("ja_JP", "keyboard"));
+-        list.add(createFakeInputMethodSubtype("en_GB", "voice"));
+-        return list;
+-    }
+-
+-    private static void assertItemsAfterExtract(
+-            List<InputMethodSubtype> originals,
+-            Function<List<InputMethodSubtype>, InputMethodSubtypeSafeList> factory) {
+-        InputMethodSubtypeSafeList list = factory.apply(originals);
+-        List<InputMethodSubtype> extracted = InputMethodSubtypeSafeList.extractFrom(list);
+-        assertEquals(originals.size(), extracted.size());
+-        for (int i = 0; i < originals.size(); i++) {
+-            assertNotSame(
+-                    "InputMethodSubtypeSafeList.extractFrom() must clone each instance",
+-                    originals.get(i), extracted.get(i));
+-            assertEquals(
+-                    "Verify the cloned instances have the equal locale",
+-                    originals.get(i).getLocale(), extracted.get(i).getLocale());
+-            assertEquals(
+-                    "Verify the cloned instances have the equal mode",
+-                    originals.get(i).getMode(), extracted.get(i).getMode());
+-        }
+-
+-        // Subsequent calls of InputMethodSubtypeSafeList.extractFrom() return an empty list.
+-        List<InputMethodSubtype> extracted2 = InputMethodSubtypeSafeList.extractFrom(list);
+-        assertTrue(extracted2.isEmpty());
+-    }
+-
+-    private static InputMethodSubtypeSafeList cloneViaParcel(InputMethodSubtypeSafeList original) {
+-        Parcel parcel = null;
+-        try {
+-            parcel = Parcel.obtain();
+-            original.writeToParcel(parcel, 0);
+-            parcel.setDataPosition(0);
+-            InputMethodSubtypeSafeList newInstance =
+-                    InputMethodSubtypeSafeList.CREATOR.createFromParcel(parcel);
+-            assertNotNull(newInstance);
+-            return newInstance;
+-        } finally {
+-            if (parcel != null) {
+-                parcel.recycle();
+-            }
+-        }
+-    }
+-
+-    @Test
+-    public void testCreate() {
+-        assertNotNull(InputMethodSubtypeSafeList.create(createTestInputMethodSubtypeList()));
+-    }
+-
+-    @Test
+-    public void testExtract() {
+-        assertItemsAfterExtract(
+-                createTestInputMethodSubtypeList(),
+-                InputMethodSubtypeSafeList::create);
+-    }
+-
+-    @Test
+-    public void testExtractAfterParceling() {
+-        assertItemsAfterExtract(
+-                createTestInputMethodSubtypeList(),
+-                originals -> cloneViaParcel(InputMethodSubtypeSafeList.create(originals)));
+-    }
+-
+-    @Test
+-    public void testExtractEmptyList() {
+-        assertItemsAfterExtract(Collections.emptyList(), InputMethodSubtypeSafeList::create);
+-    }
+-
+-    @Test
+-    public void testExtractAfterParcelingEmptyList() {
+-        assertItemsAfterExtract(Collections.emptyList(),
+-                originals -> cloneViaParcel(InputMethodSubtypeSafeList.create(originals)));
+-    }
+-}
+diff --git a/services/core/java/com/android/server/inputmethod/InputMethodManagerService.java b/services/core/java/com/android/server/inputmethod/InputMethodManagerService.java
+index 3c7b07df043e..00e42aaaff01 100644
+--- a/services/core/java/com/android/server/inputmethod/InputMethodManagerService.java
++++ b/services/core/java/com/android/server/inputmethod/InputMethodManagerService.java
+@@ -163,7 +163,6 @@ import com.android.internal.inputmethod.IInputMethodPrivilegedOperations;
+ import com.android.internal.inputmethod.IVoidResultCallback;
+ import com.android.internal.inputmethod.InputMethodDebug;
+ import com.android.internal.inputmethod.InputMethodInfoSafeList;
+-import com.android.internal.inputmethod.InputMethodSubtypeSafeList;
+ import com.android.internal.inputmethod.SoftInputShowHideReason;
+ import com.android.internal.inputmethod.StartInputFlags;
+ import com.android.internal.inputmethod.StartInputReason;
+@@ -1952,7 +1951,7 @@ public class InputMethodManagerService extends IInputMethodManager.Stub
+             final int[] resolvedUserIds = InputMethodUtils.resolveUserId(userId,
+                     mSettings.getCurrentUserId(), null);
+             if (resolvedUserIds.length != 1) {
+-                return InputMethodInfoSafeList.create(null);
++                return InputMethodInfoSafeList.empty();
+             }
+             final long ident = Binder.clearCallingIdentity();
+             try {
+@@ -1975,7 +1974,7 @@ public class InputMethodManagerService extends IInputMethodManager.Stub
+             final int[] resolvedUserIds = InputMethodUtils.resolveUserId(userId,
+                     mSettings.getCurrentUserId(), null);
+             if (resolvedUserIds.length != 1) {
+-                return InputMethodInfoSafeList.create(null);
++                return InputMethodInfoSafeList.empty();
+             }
+             final long ident = Binder.clearCallingIdentity();
+             try {
+@@ -2143,22 +2142,20 @@ public class InputMethodManagerService extends IInputMethodManager.Stub
+      * @param allowsImplicitlySelectedSubtypes {@code true} to return the implicitly selected
+      *                                         subtypes.
+      */
+-    @NonNull
+     @Override
+-    public InputMethodSubtypeSafeList getEnabledInputMethodSubtypeList(String imiId,
++    public List<InputMethodSubtype> getEnabledInputMethodSubtypeList(String imiId,
+             boolean allowsImplicitlySelectedSubtypes) {
+         final int callingUserId = UserHandle.getCallingUserId();
+         synchronized (mMethodMap) {
+             final int[] resolvedUserIds = InputMethodUtils.resolveUserId(callingUserId,
+                     mSettings.getCurrentUserId(), null);
+             if (resolvedUserIds.length != 1) {
+-                return InputMethodSubtypeSafeList.create(null);
++                return Collections.emptyList();
+             }
+             final long ident = Binder.clearCallingIdentity();
+             try {
+-                return InputMethodSubtypeSafeList.create(
+-                        getEnabledInputMethodSubtypeListLocked(imiId,
+-                                allowsImplicitlySelectedSubtypes, resolvedUserIds[0]));
++                return getEnabledInputMethodSubtypeListLocked(imiId,
++                        allowsImplicitlySelectedSubtypes, resolvedUserIds[0]);
+             } finally {
+                 Binder.restoreCallingIdentity(ident);
+             }
+diff --git a/services/core/java/com/android/server/inputmethod/MultiClientInputMethodManagerService.java b/services/core/java/com/android/server/inputmethod/MultiClientInputMethodManagerService.java
+index 9aa4426a7f56..e52c67eda36c 100644
+--- a/services/core/java/com/android/server/inputmethod/MultiClientInputMethodManagerService.java
++++ b/services/core/java/com/android/server/inputmethod/MultiClientInputMethodManagerService.java
+@@ -76,7 +76,6 @@ import com.android.internal.inputmethod.IMultiClientInputMethod;
+ import com.android.internal.inputmethod.IMultiClientInputMethodPrivilegedOperations;
+ import com.android.internal.inputmethod.IMultiClientInputMethodSession;
+ import com.android.internal.inputmethod.InputMethodInfoSafeList;
+-import com.android.internal.inputmethod.InputMethodSubtypeSafeList;
+ import com.android.internal.inputmethod.SoftInputShowHideReason;
+ import com.android.internal.inputmethod.StartInputFlags;
+ import com.android.internal.inputmethod.StartInputReason;
+@@ -1478,10 +1477,11 @@ public final class MultiClientInputMethodManagerService {
+         }
+ 
+         @BinderThread
+-        public InputMethodSubtypeSafeList getEnabledInputMethodSubtypeList(String imiId,
++        @Override
++        public List<InputMethodSubtype> getEnabledInputMethodSubtypeList(String imiId,
+                 boolean allowsImplicitlySelectedSubtypes) {
+             reportNotSupported();
+-            return InputMethodSubtypeSafeList.create(null);
++            return Collections.emptyList();
+         }
+ 
+         @BinderThread
+-- 
+2.53.0
+
