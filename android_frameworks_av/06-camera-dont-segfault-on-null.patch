@@ -1,7 +1,7 @@
-From af5b5f2af4db069406f0e2ddf807214bd1068637 Mon Sep 17 00:00:00 2001
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Steve Kondik <shade@chemlab.org>
 Date: Wed, 1 May 2013 02:58:11 -0700
-Subject: [PATCH 05/13] camera: Don't segfault if we get a NULL parameter
+Subject: [PATCH] camera: Don't segfault if we get a NULL parameter
 
  * Values end up NULL on some drivers, don't crash.
 
@@ -24,6 +24,3 @@ index e95c91cb98..99befa7968 100644
      // XXX i think i can do this with strspn()
      if (strchr(key, '=') || strchr(key, ';')) {
          //XXX ALOGE("Key \"%s\"contains invalid character (= or ;)", key);
--- 
-2.48.1
-

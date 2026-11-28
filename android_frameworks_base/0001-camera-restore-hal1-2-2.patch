@@ -1,7 +1,7 @@
-From 3a6aafaedddc6310427083b85427f9841a92efd3 Mon Sep 17 00:00:00 2001
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Kyle Harrison <khwebmail@gmail.com>
 Date: Thu, 28 Oct 2021 12:29:04 +0100
-Subject: [PATCH 3/4] Camera: Restore camera HALv1 support [2/2]
+Subject: [PATCH] Camera: Restore camera HALv1 support [2/2]
 
 Revert "Camera: Remove all camera HALv1 code"
 This reverts commit 7208d0af87dda3b6484e7a549d51751ae57d9a30.
@@ -37,7 +37,7 @@ Change-Id: I765d2912f024f58ba369b72453817ddf8ebe2b2a
  .../legacy/SurfaceTextureRenderer.java        |  882 ++++++++++
  .../hardware/camera2/legacy/package.html      |    3 +
  .../params/StreamConfigurationMap.java        |    5 +-
- .../hardware/camera2/utils/SurfaceUtils.java  |  135 +-
+ .../hardware/camera2/utils/SurfaceUtils.java  |  124 +-
  core/jni/Android.bp                           |    3 +-
  core/jni/AndroidRuntime.cpp                   |    6 +-
  core/jni/android_hardware_Camera.cpp          |   17 +-
@@ -46,7 +46,7 @@ Change-Id: I765d2912f024f58ba369b72453817ddf8ebe2b2a
  ...id_hardware_camera2_utils_SurfaceUtils.cpp |  229 ---
  .../integration/CameraBinderTest.java         |   28 +
  .../unit/CameraOpenTest.java                  |   53 +
- 36 files changed, 12180 insertions(+), 371 deletions(-)
+ 36 files changed, 12169 insertions(+), 371 deletions(-)
  create mode 100644 core/java/android/hardware/camera2/legacy/BurstHolder.java
  create mode 100644 core/java/android/hardware/camera2/legacy/CameraDeviceState.java
  create mode 100644 core/java/android/hardware/camera2/legacy/CameraDeviceUserShim.java
@@ -11261,7 +11261,7 @@ index a25ae6041d77..6e96c126388b 100644
                  }
              }
 diff --git a/core/java/android/hardware/camera2/utils/SurfaceUtils.java b/core/java/android/hardware/camera2/utils/SurfaceUtils.java
-index 564264da8a06..dc00625896a7 100644
+index 564264da8a06..70ce5fbe0667 100644
 --- a/core/java/android/hardware/camera2/utils/SurfaceUtils.java
 +++ b/core/java/android/hardware/camera2/utils/SurfaceUtils.java
 @@ -16,15 +16,11 @@
@@ -11481,27 +11481,11 @@ index 564264da8a06..dc00625896a7 100644
      private static boolean isPrivilegedApp() {
          String packageName = ActivityThread.currentOpPackageName();
          String packageList = SystemProperties.get("persist.vendor.camera.privapp.list");
-@@ -328,4 +258,15 @@ public class SurfaceUtils {
- 
-         return false;
-     }
-+
-+    private static native int nativeDetectSurfaceType(Surface surface);
-+
-+    private static native int nativeDetectSurfaceDataspace(Surface surface);
-+
-+    private static native long nativeDetectSurfaceUsageFlags(Surface surface);
-+
-+    private static native int nativeDetectSurfaceDimens(Surface surface,
-+            /*out*/int[/*2*/] dimens);
-+
-+    private static native long nativeGetSurfaceId(Surface surface);
- }
 diff --git a/core/jni/Android.bp b/core/jni/Android.bp
-index 4f27d218f05c..760d9efedb82 100644
+index 988e1f621cdc..18dcf7bdd928 100644
 --- a/core/jni/Android.bp
 +++ b/core/jni/Android.bp
-@@ -180,9 +180,10 @@ cc_library_shared {
+@@ -181,9 +181,10 @@ cc_library_shared {
                  "android_media_ToneGenerator.cpp",
                  "android_hardware_Camera.cpp",
                  "android_hardware_camera2_CameraMetadata.cpp",
@@ -13105,6 +13089,3 @@ index 000000000000..14bbe44c1516
 +        }
 +    }
 +}
--- 
-2.48.1
-

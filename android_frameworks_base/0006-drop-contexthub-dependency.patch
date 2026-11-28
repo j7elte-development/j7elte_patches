@@ -1,0 +1,37 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: NullCode1337 <contact.nullcode@proton.me>
+Date: Sat, 28 Nov 2026 21:20:00 +0600
+Subject: [PATCH] services.core: drop the standalone contexthub HIDL dependency
+
+services.core.unboosted links the real android.hardware.contexthub-V1.0-java
+jar while V1_2 comes from the jarjar-relocated framework.jar. The V1_2
+interface then inherits getDebugInfo() with the non-relocated return type
+from V1_0, while its Stub implements the relocated one, so
+ContextHubServiceCallback is left with an unimplemented abstract method:
+
+  ContextHubServiceCallback is not abstract and does not override
+  abstract method getDebugInfo() in IContexthubCallback
+
+framework.jar already contains V1_0/V1_1/V1_2 consistently relocated, so
+drop the duplicate standalone dependency.
+---
+ services/core/Android.bp | 4 +++-
+ 1 file changed, 3 insertions(+), 1 deletion(-)
+
+diff --git a/services/core/Android.bp b/services/core/Android.bp
+index 306ee1eb..1709e2b0 100644
+--- a/services/core/Android.bp
++++ b/services/core/Android.bp
+@@ -151,7 +151,9 @@ java_library_static {
+         "android.hardware.biometrics.fingerprint-V1-java",
+         "android.hardware.oemlock-V1.0-java",
+         "android.hardware.configstore-V1.1-java",
+-        "android.hardware.contexthub-V1.0-java",
++        // contexthub classes come from framework.jar (all versions, consistently
++        // jarjar-relocated); mixing them with the non-relocated HIDL jars breaks
++        // the inherited IBase methods.
+         "android.hardware.rebootescrow-V1-java",
+         "android.hardware.soundtrigger-V2.3-java",
+         "android.hardware.power.stats-V1-java",
+-- 
+2.43.0

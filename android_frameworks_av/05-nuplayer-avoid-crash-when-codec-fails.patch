@@ -1,7 +1,7 @@
-From 7e918c998ccc21625dfa9f3b1c0489b8917d5be0 Mon Sep 17 00:00:00 2001
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Steve Kondik <steve@cyngn.com>
 Date: Tue, 15 Dec 2015 05:44:18 -0500
-Subject: [PATCH 04/13] nuplayer: Avoid crash when codec fails to load
+Subject: [PATCH] nuplayer: Avoid crash when codec fails to load
 
  * Remove unnecessary check condition.
 
@@ -24,6 +24,3 @@ index 9ae7ddbe47..fad248df28 100644
      updatePlaybackTimer(true /* stopping */, "performReset");
      updateRebufferingTimer(true /* stopping */, true /* exiting */);
  
--- 
-2.48.1
-

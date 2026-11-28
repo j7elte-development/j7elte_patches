@@ -1,7 +1,7 @@
-From 4bf8d069d7213dfe005c21b4333db2e27427c67d Mon Sep 17 00:00:00 2001
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dominggoes Isakh <drjisakh@gmail.com>
 Date: Tue, 2 Nov 2021 09:43:53 +0100
-Subject: [PATCH 02/13] Revert "Camera: Remove old recording path support"
+Subject: [PATCH] Revert "Camera: Remove old recording path support"
 
 This reverts commit b8ed8efe811cf64d4afb190fb1f522a29be27bcf.
 ---
@@ -34,7 +34,7 @@ index 6878c20369..2b05a844bf 100644
          "camera2/ConcurrentCamera.cpp",
          "camera2/OutputConfiguration.cpp",
 diff --git a/camera/Camera.cpp b/camera/Camera.cpp
-index 5f108e0c3b..f65725f129 100644
+index 604dbb8b17..333154f48e 100644
 --- a/camera/Camera.cpp
 +++ b/camera/Camera.cpp
 @@ -25,6 +25,7 @@
@@ -45,7 +45,7 @@ index 5f108e0c3b..f65725f129 100644
  #include <android/hardware/ICameraService.h>
  #include <android/hardware/ICamera.h>
  
-@@ -214,6 +215,10 @@ void Camera::stopPreview()
+@@ -157,6 +158,10 @@ void Camera::stopPreview()
  void Camera::stopRecording()
  {
      ALOGV("stopRecording");
@@ -56,7 +56,7 @@ index 5f108e0c3b..f65725f129 100644
      sp <::android::hardware::ICamera> c = mCamera;
      if (c == 0) return;
      c->stopRecording();
-@@ -321,6 +326,12 @@ void Camera::setListener(const sp<CameraListener>& listener)
+@@ -264,6 +269,12 @@ void Camera::setListener(const sp<CameraListener>& listener)
      mListener = listener;
  }
  
@@ -69,7 +69,7 @@ index 5f108e0c3b..f65725f129 100644
  void Camera::setPreviewCallbackFlags(int flag)
  {
      ALOGV("setPreviewCallbackFlags");
-@@ -374,6 +385,19 @@ void Camera::dataCallback(int32_t msgType, const sp<IMemory>& dataPtr,
+@@ -317,6 +328,19 @@ void Camera::dataCallback(int32_t msgType, const sp<IMemory>& dataPtr,
  // callback from camera service when timestamped frame is ready
  void Camera::dataCallbackTimestamp(nsecs_t timestamp, int32_t msgType, const sp<IMemory>& dataPtr)
  {
@@ -89,7 +89,7 @@ index 5f108e0c3b..f65725f129 100644
      sp<CameraListener> listener;
      {
          Mutex::Autolock _l(mLock);
-@@ -390,6 +414,19 @@ void Camera::dataCallbackTimestamp(nsecs_t timestamp, int32_t msgType, const sp<
+@@ -333,6 +357,19 @@ void Camera::dataCallbackTimestamp(nsecs_t timestamp, int32_t msgType, const sp<
  
  void Camera::recordingFrameHandleCallbackTimestamp(nsecs_t timestamp, native_handle_t* handle)
  {
@@ -109,7 +109,7 @@ index 5f108e0c3b..f65725f129 100644
      sp<CameraListener> listener;
      {
          Mutex::Autolock _l(mLock);
-@@ -408,6 +445,19 @@ void Camera::recordingFrameHandleCallbackTimestampBatch(
+@@ -351,6 +388,19 @@ void Camera::recordingFrameHandleCallbackTimestampBatch(
          const std::vector<nsecs_t>& timestamps,
          const std::vector<native_handle_t*>& handles)
  {
@@ -129,7 +129,7 @@ index 5f108e0c3b..f65725f129 100644
      sp<CameraListener> listener;
      {
          Mutex::Autolock _l(mLock);
-@@ -427,9 +477,10 @@ sp<ICameraRecordingProxy> Camera::getRecordingProxy() {
+@@ -370,9 +420,10 @@ sp<ICameraRecordingProxy> Camera::getRecordingProxy() {
      return new RecordingProxy(this);
  }
  
@@ -141,7 +141,7 @@ index 5f108e0c3b..f65725f129 100644
      mCamera->reconnect();
      return mCamera->startRecording();
  }
-@@ -440,6 +491,23 @@ void Camera::RecordingProxy::stopRecording()
+@@ -383,6 +434,23 @@ void Camera::RecordingProxy::stopRecording()
      mCamera->stopRecording();
  }
  
@@ -500,7 +500,7 @@ index 0000000000..66faf8fdd6
 +}; // namespace android
 +
 diff --git a/camera/include/camera/Camera.h b/camera/include/camera/Camera.h
-index 9ea5b9a2c8..c811c605a9 100644
+index 58ccd699d2..53f9ba6119 100644
 --- a/camera/include/camera/Camera.h
 +++ b/camera/include/camera/Camera.h
 @@ -24,6 +24,7 @@
@@ -511,7 +511,7 @@ index 9ea5b9a2c8..c811c605a9 100644
  #include <camera/android/hardware/ICamera.h>
  #include <camera/android/hardware/ICameraClient.h>
  #include <camera/CameraBase.h>
-@@ -153,6 +154,7 @@ public:
+@@ -149,6 +150,7 @@ public:
              status_t    setVideoTarget(const sp<IGraphicBufferProducer>& bufferProducer);
  
              void        setListener(const sp<CameraListener>& listener);
@@ -519,7 +519,7 @@ index 9ea5b9a2c8..c811c605a9 100644
  
              // Configure preview callbacks to app. Only one of the older
              // callbacks or the callback surface can be active at the same time;
-@@ -185,8 +187,12 @@ public:
+@@ -181,8 +183,12 @@ public:
          explicit RecordingProxy(const sp<Camera>& camera);
  
          // ICameraRecordingProxy interface
@@ -533,7 +533,7 @@ index 9ea5b9a2c8..c811c605a9 100644
  
      private:
          sp<Camera>         mCamera;
-@@ -197,6 +203,8 @@ protected:
+@@ -193,6 +199,8 @@ protected:
                          Camera(const Camera&);
                          Camera& operator=(const Camera);
  
@@ -1645,6 +1645,3 @@ index 3c311cff00..533e33b4ce 100644
      CameraSourceTimeLapse(const CameraSourceTimeLapse &);
      CameraSourceTimeLapse &operator=(const CameraSourceTimeLapse &);
  };
--- 
-2.48.1
-

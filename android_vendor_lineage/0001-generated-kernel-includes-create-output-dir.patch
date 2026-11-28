@@ -1,0 +1,39 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: NullCode1337 <contact.nullcode@proton.me>
+Date: Sat, 28 Nov 2026 18:25:00 +0600
+Subject: [PATCH] generated_kernel_includes: create the output directory first
+
+The kernel headers rule passes an absolute O= path inside the sbox output
+directory. sbox only rewrites the paths that are registered as rule
+inputs/outputs, not paths embedded in the raw command, and the rule
+removes the output directory before starting sbox. On a clean tree the
+kernel make then fails with:
+
+  Makefile:121: *** output directory "..." does not exist.  Stop.
+  FAILED: out/soong/.intermediates/vendor/lineage/build/soong/generated_kernel_includes/gen/.dummy_dep
+
+Create the directory before running the headers install. This matches the
+newer sbox --output-dir behaviour and is harmless otherwise.
+---
+ build/soong/Android.bp | 7 ++++++-
+ 1 file changed, 6 insertions(+), 1 deletion(-)
+
+diff --git a/build/soong/Android.bp b/build/soong/Android.bp
+index c549c34..c1a6404 100644
+--- a/build/soong/Android.bp
++++ b/build/soong/Android.bp
+@@ -21,7 +21,11 @@ lineage_generator {
+     name: "generated_kernel_includes",
+ 
+     // The headers make command
+-    cmd: "$(PATH_OVERRIDE_SOONG) $(KERNEL_MAKE_CMD) $(KERNEL_MAKE_FLAGS) -C $(TARGET_KERNEL_SOURCE) O=$(KERNEL_BUILD_OUT_PREFIX)$(genDir) ARCH=$(KERNEL_ARCH) $(KERNEL_CROSS_COMPILE) headers_install",
++    //
++    // sbox does not rewrite the absolute O= path in the raw command, and the
++    // rule removes the output directory before running sbox, so create it
++    // first (same effect as the newer sbox --output-dir behaviour).
++    cmd: "mkdir -p $(KERNEL_BUILD_OUT_PREFIX)$(genDir) && $(PATH_OVERRIDE_SOONG) $(KERNEL_MAKE_CMD) $(KERNEL_MAKE_FLAGS) -C $(TARGET_KERNEL_SOURCE) O=$(KERNEL_BUILD_OUT_PREFIX)$(genDir) ARCH=$(KERNEL_ARCH) $(KERNEL_CROSS_COMPILE) headers_install",
+ 
+     // Directories that can be imported by a cc_* module generated_headers property
+     export_include_dirs: [
+-- 
+2.43.0

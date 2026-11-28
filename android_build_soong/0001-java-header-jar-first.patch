@@ -1,0 +1,35 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: NullCode1337 <contact.nullcode@proton.me>
+Date: Sat, 28 Nov 2026 20:40:00 +0600
+Subject: [PATCH] java: put the module header jar first on the shard classpath
+
+Sharded javac appends the module's own header jar after all dependency
+jars. When a dependency contains a class with the same FQN (the audio
+AIDL parcelables android.media.AudioPort/AudioPatch/AudioPortConfig vs
+the framework Java classes), the dependency wins and the module's own
+classes fail to resolve (HwAudioSource: cannot find symbol activeConfig).
+
+Newer Soong prepends the header jar; backport that so the module's own
+classes take precedence.
+---
+ java/base.go | 5 ++++-
+ 1 file changed, 4 insertions(+), 1 deletion(-)
+
+diff --git a/java/base.go b/java/base.go
+index df70efb..9fb5799 100644
+--- a/java/base.go
++++ b/java/base.go
+@@ -984,7 +984,10 @@ func (j *Module) compile(ctx android.ModuleContext, aaptSrcJar android.Path) {
+ 		}
+ 
+ 		if enableSharding {
+-			flags.classpath = append(flags.classpath, headerJarFileWithoutJarjar)
++			// Put the module's own header jar first so that its classes take
++			// precedence over duplicates from dependency jars (e.g. AIDL
++			// parcelables in android.media shadowing the framework classes).
++			flags.classpath = append(classpath{headerJarFileWithoutJarjar}, flags.classpath...)
+ 			shardSize := int(*(j.properties.Javac_shard_size))
+ 			var shardSrcs []android.Paths
+ 			if len(uniqueSrcFiles) > 0 {
+-- 
+2.43.0

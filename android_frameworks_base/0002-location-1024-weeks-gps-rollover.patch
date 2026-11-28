@@ -1,8 +1,8 @@
-From 713caf86091718fd5f143984ad5c315a90077356 Mon Sep 17 00:00:00 2001
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: html6405 <peter.schelchshorn@mhs-solutions.at>
 Date: Tue, 28 Dec 2021 15:05:35 +0100
-Subject: [PATCH 2/4] Location.java: Adding 1024 weeks for chips with
- GPSRollover issue
+Subject: [PATCH] Location.java: Adding 1024 weeks for chips with GPSRollover
+ issue
 
 Change-Id: I3efbc97230352a9aede06f482dea78b742ddfb9a
 ---
@@ -29,6 +29,3 @@ index 209903c57d90..75c23476471d 100644
      }
  
      /**
--- 
-2.48.1
-

@@ -1,0 +1,24 @@
+From 54d0908dc867184721624bed2bfe018019d92b9e Mon Sep 17 00:00:00 2001
+From: Dominggoes Isakh <drjisakh@gmail.com>
+Date: Thu, 25 Nov 2021 21:42:23 +0100
+Subject: [PATCH 2/2] Bring back isBpfSupported-method, but using
+ ro.kernel.ebpf.supported
+
+Change-Id: Ia1122e719b3f7e8302df8ef2cd6128002a291b0c
+---
+ bpfloader/BpfLoader.cpp | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/bpfloader/BpfLoader.cpp b/bpfloader/BpfLoader.cpp
+index 788009e..2fe4754 100644
+--- a/bpfloader/BpfLoader.cpp
++++ b/bpfloader/BpfLoader.cpp
+@@ -112,7 +112,7 @@ void createSysFsBpfSubDir(const char* const prefix) {
+ }
+ 
+ int main() {
+-    bool ebpf_supported = android::base::GetBoolProperty("ro.kernel.ebpf.supported", true);
++    bool ebpf_supported = android::bpf::isBpfSupported();
+ 
+     if (ebpf_supported) {
+         // Load all ELF objects, create programs and maps, and pin them

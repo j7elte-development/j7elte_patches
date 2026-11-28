@@ -1,43 +1,5 @@
-From ff40b158bdb620710f765c122ee9a242deec9476 Mon Sep 17 00:00:00 2001
-From: Kyle Harrison <khwebmail@gmail.com>
-Date: Thu, 28 Oct 2021 13:54:35 +0100
-Subject: [PATCH 01/13] Camera: Restore camera HALv1 support [1/2]
-
-Revert "Camera: remove the camera device version check during statusCallback"
-This reverts commit b8259798dc04226eb09114527cb124060fbf335b.
-
-Revert "Camera: Remove old recording path support"
-This reverts commit b8ed8efe811cf64d4afb190fb1f522a29be27bcf.
-
-Revert "Camera: Remove all camera HALv1 code"
-This reverts commit a976df84a463b83f5093ee34e00a726779f34308.
-
-Adapt to changes in camera2 api since the removal of HALv1 support.
-
-Change-Id: I4f1f505be8aaf97f5c68856806823c529a5d5ec9
----
- camera/Camera.cpp                             |   57 +
- .../aidl/android/hardware/ICameraService.aidl |   16 +-
- camera/include/camera/Camera.h                |    4 +
- services/camera/libcameraservice/Android.bp   |    3 +
- .../libcameraservice/CameraFlashlight.cpp     |  272 +++-
- .../libcameraservice/CameraFlashlight.h       |   55 +
- .../camera/libcameraservice/CameraService.cpp |  130 +-
- .../camera/libcameraservice/CameraService.h   |   11 +-
- .../libcameraservice/api1/CameraClient.cpp    | 1227 +++++++++++++++++
- .../libcameraservice/api1/CameraClient.h      |  194 +++
- .../common/CameraProviderManager.cpp          |  199 ++-
- .../common/CameraProviderManager.h            |   27 +
- .../device1/CameraHardwareInterface.cpp       |  818 +++++++++++
- .../device1/CameraHardwareInterface.h         |  488 +++++++
- 14 files changed, 3461 insertions(+), 40 deletions(-)
- create mode 100644 services/camera/libcameraservice/api1/CameraClient.cpp
- create mode 100644 services/camera/libcameraservice/api1/CameraClient.h
- create mode 100644 services/camera/libcameraservice/device1/CameraHardwareInterface.cpp
- create mode 100644 services/camera/libcameraservice/device1/CameraHardwareInterface.h
-
 diff --git a/camera/Camera.cpp b/camera/Camera.cpp
-index 604dbb8b17..5f108e0c3b 100644
+index 604dbb8..5f108e0 100644
 --- a/camera/Camera.cpp
 +++ b/camera/Camera.cpp
 @@ -77,6 +77,63 @@ sp<Camera> Camera::connect(int cameraId, const String16& clientPackageName,
@@ -105,7 +67,7 @@ index 604dbb8b17..5f108e0c3b 100644
  {
      ALOGV("reconnect");
 diff --git a/camera/aidl/android/hardware/ICameraService.aidl b/camera/aidl/android/hardware/ICameraService.aidl
-index 78a77d4ea1..0bfdb971e3 100644
+index 78a77d4..0bfdb97 100644
 --- a/camera/aidl/android/hardware/ICameraService.aidl
 +++ b/camera/aidl/android/hardware/ICameraService.aidl
 @@ -71,7 +71,7 @@ interface ICameraService
@@ -139,7 +101,7 @@ index 78a77d4ea1..0bfdb971e3 100644
       * Add listener for changes to camera device and flashlight state.
       *
 diff --git a/camera/include/camera/Camera.h b/camera/include/camera/Camera.h
-index 58ccd699d2..9ea5b9a2c8 100644
+index 58ccd69..9ea5b9a 100644
 --- a/camera/include/camera/Camera.h
 +++ b/camera/include/camera/Camera.h
 @@ -83,6 +83,10 @@ public:
@@ -154,7 +116,7 @@ index 58ccd699d2..9ea5b9a2c8 100644
  
              status_t    reconnect();
 diff --git a/services/camera/libcameraservice/Android.bp b/services/camera/libcameraservice/Android.bp
-index 6e83132874..e24730b316 100644
+index 6e83132..e24730b 100644
 --- a/services/camera/libcameraservice/Android.bp
 +++ b/services/camera/libcameraservice/Android.bp
 @@ -52,6 +52,7 @@ cc_library_shared {
@@ -182,7 +144,7 @@ index 6e83132874..e24730b316 100644
          "android.hardware.camera.device@3.3",
          "android.hardware.camera.device@3.4",
 diff --git a/services/camera/libcameraservice/CameraFlashlight.cpp b/services/camera/libcameraservice/CameraFlashlight.cpp
-index ccdd9e5c62..e629cdd798 100644
+index ccdd9e5..e629cdd 100644
 --- a/services/camera/libcameraservice/CameraFlashlight.cpp
 +++ b/services/camera/libcameraservice/CameraFlashlight.cpp
 @@ -59,8 +59,9 @@ status_t CameraFlashlight::createFlashlightControl(const String8& cameraId) {
@@ -470,7 +432,7 @@ index ccdd9e5c62..e629cdd798 100644
 +
  }
 diff --git a/services/camera/libcameraservice/CameraFlashlight.h b/services/camera/libcameraservice/CameraFlashlight.h
-index b97fa5f340..1baaba27fd 100644
+index b97fa5f..1baaba2 100644
 --- a/services/camera/libcameraservice/CameraFlashlight.h
 +++ b/services/camera/libcameraservice/CameraFlashlight.h
 @@ -23,6 +23,8 @@
@@ -543,7 +505,7 @@ index b97fa5f340..1baaba27fd 100644
  
  #endif
 diff --git a/services/camera/libcameraservice/CameraService.cpp b/services/camera/libcameraservice/CameraService.cpp
-index b53aec100e..5490980daa 100644
+index b53aec1..5490980 100644
 --- a/services/camera/libcameraservice/CameraService.cpp
 +++ b/services/camera/libcameraservice/CameraService.cpp
 @@ -70,6 +70,7 @@
@@ -783,7 +745,7 @@ index b53aec100e..5490980daa 100644
                      continue;
                  }
 diff --git a/services/camera/libcameraservice/CameraService.h b/services/camera/libcameraservice/CameraService.h
-index 69e753b95f..0c91eaa1d3 100644
+index 69e753b..0c91eaa 100644
 --- a/services/camera/libcameraservice/CameraService.h
 +++ b/services/camera/libcameraservice/CameraService.h
 @@ -72,6 +72,7 @@ class CameraService :
@@ -827,7 +789,7 @@ index 69e753b95f..0c91eaa1d3 100644
      status_t checkCameraAccess(const String16& opPackageName);
 diff --git a/services/camera/libcameraservice/api1/CameraClient.cpp b/services/camera/libcameraservice/api1/CameraClient.cpp
 new file mode 100644
-index 0000000000..1d08b2a6e1
+index 0000000..1d08b2a
 --- /dev/null
 +++ b/services/camera/libcameraservice/api1/CameraClient.cpp
 @@ -0,0 +1,1227 @@
@@ -2060,7 +2022,7 @@ index 0000000000..1d08b2a6e1
 +}; // namespace android
 diff --git a/services/camera/libcameraservice/api1/CameraClient.h b/services/camera/libcameraservice/api1/CameraClient.h
 new file mode 100644
-index 0000000000..20e320a00b
+index 0000000..20e320a
 --- /dev/null
 +++ b/services/camera/libcameraservice/api1/CameraClient.h
 @@ -0,0 +1,194 @@
@@ -2259,7 +2221,7 @@ index 0000000000..20e320a00b
 +
 +#endif
 diff --git a/services/camera/libcameraservice/common/CameraProviderManager.cpp b/services/camera/libcameraservice/common/CameraProviderManager.cpp
-index 0cce2cad91..74405ee7b0 100644
+index 0cce2ca..74405ee 100644
 --- a/services/camera/libcameraservice/common/CameraProviderManager.cpp
 +++ b/services/camera/libcameraservice/common/CameraProviderManager.cpp
 @@ -424,6 +424,46 @@ status_t CameraProviderManager::openSession(const std::string &id,
@@ -2490,7 +2452,7 @@ index 0cce2cad91..74405ee7b0 100644
          const metadata_vendor_id_t tagId, const std::string &id,
          uint16_t minorVersion,
 diff --git a/services/camera/libcameraservice/common/CameraProviderManager.h b/services/camera/libcameraservice/common/CameraProviderManager.h
-index fdb2673481..6fdcd63b79 100644
+index fdb2673..6fdcd63 100644
 --- a/services/camera/libcameraservice/common/CameraProviderManager.h
 +++ b/services/camera/libcameraservice/common/CameraProviderManager.h
 @@ -285,6 +285,11 @@ public:
@@ -2536,7 +2498,7 @@ index fdb2673481..6fdcd63b79 100644
              typedef hardware::camera::device::V3_2::ICameraDevice InterfaceT;
 diff --git a/services/camera/libcameraservice/device1/CameraHardwareInterface.cpp b/services/camera/libcameraservice/device1/CameraHardwareInterface.cpp
 new file mode 100644
-index 0000000000..62ef681668
+index 0000000..62ef681
 --- /dev/null
 +++ b/services/camera/libcameraservice/device1/CameraHardwareInterface.cpp
 @@ -0,0 +1,818 @@
@@ -3360,7 +3322,7 @@ index 0000000000..62ef681668
 +}; // namespace android
 diff --git a/services/camera/libcameraservice/device1/CameraHardwareInterface.h b/services/camera/libcameraservice/device1/CameraHardwareInterface.h
 new file mode 100644
-index 0000000000..e519b04cdd
+index 0000000..e519b04
 --- /dev/null
 +++ b/services/camera/libcameraservice/device1/CameraHardwareInterface.h
 @@ -0,0 +1,488 @@
@@ -3852,6 +3814,3 @@ index 0000000000..e519b04cdd
 +};  // namespace android
 +
 +#endif
--- 
-2.48.1
-

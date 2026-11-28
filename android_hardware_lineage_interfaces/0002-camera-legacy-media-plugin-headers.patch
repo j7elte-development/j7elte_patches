@@ -1,0 +1,32 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: NullCode1337 <contact.nullcode@proton.me>
+Date: Sat, 28 Nov 2026 19:10:00 +0600
+Subject: [PATCH] camera: add media_plugin_headers to the legacy HAL
+
+CameraDevice.cpp includes <media/hardware/HardwareAPI.h>, which is
+exported by the media_plugin_headers header library. The module only
+added frameworks/native/include/media/openmax, so the build fails on
+HAL1 devices with:
+
+  fatal error: 'media/hardware/HardwareAPI.h' file not found
+
+Add the header library (vendor_available) to the module.
+---
+ camera/device/1.0-legacy/Android.bp | 3 +++
+ 1 file changed, 3 insertions(+)
+
+diff --git a/camera/device/1.0-legacy/Android.bp b/camera/device/1.0-legacy/Android.bp
+index 2005caa..395ebf0 100644
+--- a/camera/device/1.0-legacy/Android.bp
++++ b/camera/device/1.0-legacy/Android.bp
+@@ -30,5 +30,8 @@ cc_library_shared {
+     include_dirs: [
+         "frameworks/native/include/media/openmax"
+     ],
++    header_libs: [
++        "media_plugin_headers"
++    ],
+     export_include_dirs: ["."]
+ }
+-- 
+2.43.0
